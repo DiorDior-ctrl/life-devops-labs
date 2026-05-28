@@ -125,42 +125,68 @@ services:
       retries: 5
 
   # ── pgAdmin ──────────────────────────────────────────────────────────────────
-  #
-  # TODO: Add a pgAdmin service. Use image dpage/pgadmin4.
-  #       - It needs the PGADMIN_DEFAULT_EMAIL and PGADMIN_DEFAULT_PASSWORD
-  #         environment variables (pull them from your .env file).
-  #       - Expose it on port 5050 so you can open http://localhost:5050.
-  #       - It should start only after postgres is healthy.
-  #       - Persist pgAdmin's data in a named volume (pgadmin_data).
+  pgadmin:
+    image: dpage/pgadmin4
+    environment:
+      PGADMIN_DEFAULT_EMAIL:    ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+    ports:
+      - "5050:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    <<: *loki-logging
 
   # ── Application ──────────────────────────────────────────────────────────────
   #
   # TODO: Add the backend service.
-  #       - Build it from ./backend (which has no Dockerfile yet — write one!).
-  #       - Connect it to PostgreSQL via the ConnectionStrings__Default
-  #         environment variable:
-  #           Host=postgres;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
-  #       - Connect it to Redis via REDIS_URL=redis://redis:6379
-  #       - Connect it to RabbitMQ via RABBITMQ_URL=amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
-  #       - Expose port 8080 externally so you can test it directly.
-  #       - Add a healthcheck that calls GET /health.
-  #       - It should start only after postgres, redis, and rabbitmq are healthy.
+  backend:
+    build: ./backend
+    environment:
+      ConnectionStrings__Default: "Host=postgres;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+      REDIS_URL:    redis://redis:6379
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    <<: *loki-logging
 
   # TODO: Add the frontend service.
-  #       - Build it from ./frontend (which has no Dockerfile yet — write one!).
-  #       - Set NEXT_PUBLIC_API_URL=http://localhost/api so the browser talks
-  #         through Nginx.
-  #       - It should start only after the backend is healthy.
-  #       - No external port needed — Nginx will proxy it.
+  frontend:
+    build: ./frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost/api
+    depends_on:
+      backend:
+        condition: service_healthy
+    <<: *loki-logging
 
   # ── Reverse proxy ────────────────────────────────────────────────────────────
-  #
-  # TODO: Add the Nginx service.
-  #       - Use nginx:alpine.
-  #       - Mount your completed nginx.conf over /etc/nginx/nginx.conf.
-  #         (Copy nginx/nginx.conf.starter to nginx/nginx.conf and fill in the TODOs.)
-  #       - Expose port 80 so the app is reachable at http://localhost.
-  #       - It should start only after both frontend and backend are healthy.
+  nginx:
+    image: nginx:alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "80:80"
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    <<: *loki-logging
 
 # ─── Volumes ────────────────────────────────────────────────────────────────
 volumes:
@@ -169,3 +195,4 @@ volumes:
   grafana_data:
   loki_data:
   # TODO: Add the pgadmin_data volume here.
+  pgadmin_data:

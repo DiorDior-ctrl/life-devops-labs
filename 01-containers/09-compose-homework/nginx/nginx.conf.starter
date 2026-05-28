@@ -6,22 +6,31 @@ http {
     # TODO: Define upstreams for the frontend and backend services.
     #       Use the docker-compose service names, not localhost.
     #
-    # upstream frontend {
-    #     server TODO_FRONTEND_HOST:3000;
-    # }
-    #
-    # upstream backend {
-    #     server TODO_BACKEND_HOST:8080;
-    # }
+    upstream frontend {
+        server frontend:3000;
+    }
+
+    
+    upstream backend {
+        server backend:8080;
+    }
 
     server {
         listen 80;
 
-        # TODO: Add a location block that proxies "/" to the frontend
-        #       upstream. Don't forget the proxy headers.
+        location / {
+            proxy_pass http://frontend;
+            proxy_set_header Host            $host;
+            proxy_set_header X-Real-IP       $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        }
 
-        # TODO: Add a location block that proxies "/api/" to the backend
-        #       upstream. The backend already serves under /api/* so
-        #       the proxy_pass path should match.
+        location /api/ {
+            proxy_pass http://backend;
+            proxy_set_header Host            $host;
+            proxy_set_header X-Real-IP       $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        }
+
     }
 }
